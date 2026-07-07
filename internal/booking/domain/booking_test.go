@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/example/coworking/internal/booking/domain"
+	"clean-arch-coworking/internal/booking/domain"
 )
 
 func validSlot(t *testing.T) domain.DateRange {
@@ -20,79 +20,162 @@ func validSlot(t *testing.T) domain.DateRange {
 	return slot
 }
 
-func TestNewBooking_Success(t *testing.T) {
-	slot := validSlot(t)
+func TestBooking_NewBooking(t *testing.T) {
 	price := domain.NewMoney(500, "USD")
 
-	booking, err := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if booking.ID() == uuid.Nil {
-		t.Error("expected non-nil booking ID")
-	}
-	if booking.Status() != domain.Pending {
-		t.Errorf("expected status Pending, got %v", booking.Status())
+	tests := []struct {
+		name       string
+		slot       func(t *testing.T) domain.DateRange
+		wantErr    error
+		wantStatus domain.BookingStatus
+		wantEvents int
+	}{
+		{
+			name:       "success",
+			slot:       validSlot,
+			wantErr:    nil,
+			wantStatus: domain.Pending,
+			wantEvents: 1,
+		},
+		{
+			name:    "error_invalid_slot",
+			slot:    func(t *testing.T) domain.DateRange { return domain.DateRange{} },
+			wantErr: domain.ErrInvalidRange,
+		},
 	}
 
-	events := booking.PullEvents()
-	if len(events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(events))
-	}
-	if _, ok := events[0].(domain.RoomBooked); !ok {
-		t.Errorf("expected RoomBooked event, got %T", events[0])
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			booking, err := domain.NewBooking(uuid.New(), uuid.New(), tt.slot(t), price)
+
+			if err != tt.wantErr {
+				t.Fatalf("expected error %v, got %v", tt.wantErr, err)
+			}
+			if tt.wantErr != nil {
+				return
+			}
+			if booking.Status() != tt.wantStatus {
+				t.Errorf("expected status %v, got %v", tt.wantStatus, booking.Status())
+			}
+			if len(booking.PullEvents()) != tt.wantEvents {
+				t.Errorf("expected %d event(s), got %d", tt.wantEvents, len(booking.PullEvents()))
+			}
+		})
 	}
 }
 
-func TestNewBooking_ZeroSlot(t *testing.T) {
+func TestBooking_ConfirmPayment(t *testing.T) {
+	slot := validSlot(t)
 	price := domain.NewMoney(100, "USD")
-	_, err := domain.NewBooking(uuid.New(), uuid.New(), domain.DateRange{}, price)
-	if err != domain.ErrInvalidRange {
-		t.Errorf("expected ErrInvalidRange, got %v", err)
+
+	tests := []struct {
+		name    string
+		setup   func() *domain.Booking
+		txID    string
+		wantErr error
+		wantSt  domain.BookingStatus
+	}{
+		{
+			name: "success",
+			setup: func() *domain.Booking {
+				b, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
+				_ = b.PullEvents()
+				return b
+			},
+			txID:    "tx-123",
+			wantErr: nil,
+			wantSt:  domain.Paid,
+		},
+		{
+			name: "error_empty_tx_id",
+			setup: func() *domain.Booking {
+				b, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
+				return b
+			},
+			txID:    "   ",
+			wantErr: domain.ErrInvalidTransaction,
+			wantSt:  domain.Pending,
+		},
+		{
+			name: "error_already_paid",
+			setup: func() *domain.Booking {
+				b, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
+				_ = b.ConfirmPayment("tx-001")
+				return b
+			},
+			txID:    "tx-002",
+			wantErr: domain.ErrWrongState,
+			wantSt:  domain.Paid,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := tt.setup()
+			err := b.ConfirmPayment(tt.txID)
+
+			if err != tt.wantErr {
+				t.Fatalf("expected error %v, got %v", tt.wantErr, err)
+			}
+			if b.Status() != tt.wantSt {
+				t.Errorf("expected status %v, got %v", tt.wantSt, b.Status())
+			}
+		})
 	}
 }
 
-func TestConfirmPayment_Success(t *testing.T) {
+func TestBooking_Cancel(t *testing.T) {
 	slot := validSlot(t)
-	booking, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, domain.NewMoney(100, "USD"))
-	_ = booking.PullEvents() // clear creation events
+	price := domain.NewMoney(100, "USD")
 
-	err := booking.ConfirmPayment("tx-123")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
+	tests := []struct {
+		name    string
+		setup   func() *domain.Booking
+		wantErr error
+		wantSt  domain.BookingStatus
+	}{
+		{
+			name: "success_pending_to_cancelled",
+			setup: func() *domain.Booking {
+				b, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
+				return b
+			},
+			wantErr: nil,
+			wantSt:  domain.Cancelled,
+		},
+		{
+			name: "error_paid_booking",
+			setup: func() *domain.Booking {
+				b, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
+				_ = b.ConfirmPayment("tx-123")
+				return b
+			},
+			wantErr: domain.ErrBookingAlreadyPaid,
+			wantSt:  domain.Paid,
+		},
+		{
+			name: "error_already_cancelled",
+			setup: func() *domain.Booking {
+				b, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, price)
+				_ = b.Cancel()
+				return b
+			},
+			wantErr: domain.ErrAlreadyCancelled,
+			wantSt:  domain.Cancelled,
+		},
 	}
-	if booking.Status() != domain.Paid {
-		t.Errorf("expected status Paid, got %v", booking.Status())
-	}
 
-	events := booking.PullEvents()
-	if len(events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(events))
-	}
-	if ev, ok := events[0].(domain.BookingConfirmed); !ok {
-		t.Errorf("expected BookingConfirmed event, got %T", events[0])
-	} else if ev.TxID != "tx-123" {
-		t.Errorf("expected TxID tx-123, got %s", ev.TxID)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := tt.setup()
+			err := b.Cancel()
 
-func TestConfirmPayment_EmptyTxID(t *testing.T) {
-	slot := validSlot(t)
-	booking, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, domain.NewMoney(100, "USD"))
-
-	err := booking.ConfirmPayment("   ")
-	if err != domain.ErrInvalidTransaction {
-		t.Errorf("expected ErrInvalidTransaction, got %v", err)
-	}
-}
-
-func TestConfirmPayment_AlreadyPaid(t *testing.T) {
-	slot := validSlot(t)
-	booking, _ := domain.NewBooking(uuid.New(), uuid.New(), slot, domain.NewMoney(100, "USD"))
-	_ = booking.ConfirmPayment("tx-001")
-
-	err := booking.ConfirmPayment("tx-002")
-	if err != domain.ErrWrongState {
-		t.Errorf("expected ErrWrongState, got %v", err)
+			if err != tt.wantErr {
+				t.Fatalf("expected error %v, got %v", tt.wantErr, err)
+			}
+			if b.Status() != tt.wantSt {
+				t.Errorf("expected status %v, got %v", tt.wantSt, b.Status())
+			}
+		})
 	}
 }

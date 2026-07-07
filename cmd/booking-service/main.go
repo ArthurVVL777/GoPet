@@ -9,14 +9,14 @@ import (
 	"syscall"
 	"time"
 
-	bookinghttp "github.com/example/coworking/internal/booking/adapters/http"
-	"github.com/example/coworking/internal/booking/application"
-	busdummy "github.com/example/coworking/internal/booking/infrastructure/bus/dummy"
-	"github.com/example/coworking/internal/booking/infrastructure/memory"
-	"github.com/example/coworking/internal/booking/infrastructure/outbox"
-	policydummy "github.com/example/coworking/internal/booking/infrastructure/policy/dummy"
-	"github.com/example/coworking/internal/booking/infrastructure/transaction"
-	"github.com/example/coworking/internal/config"
+	bookinghttp "clean-arch-coworking/internal/booking/adapters/http"
+	"clean-arch-coworking/internal/booking/application"
+	busdummy "clean-arch-coworking/internal/booking/infrastructure/bus/dummy"
+	"clean-arch-coworking/internal/booking/infrastructure/memory"
+	"clean-arch-coworking/internal/booking/infrastructure/outbox"
+	policydummy "clean-arch-coworking/internal/booking/infrastructure/policy/dummy"
+	"clean-arch-coworking/internal/booking/infrastructure/transaction"
+	"clean-arch-coworking/internal/config"
 )
 
 func main() {
@@ -44,7 +44,7 @@ func main() {
 	// Wire dependencies.
 	repo := memory.NewBookingRepository()
 	bus := busdummy.NewEventBus()
-	availabilityChecker := policydummy.NewAvailabilityChecker()
+	availabilityChecker := policydummy.NewAvailabilityChecker(repo)
 	priceCalculator := policydummy.NewPriceCalculator()
 	eventStore := outbox.NewEventStore(bus)
 	uow := transaction.NewUnitOfWork(repo, eventStore)

@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/example/coworking/internal/booking/domain"
+	"clean-arch-coworking/internal/booking/domain"
 )
 
 type Service struct {
@@ -162,5 +162,29 @@ func (s *Service) ConfirmPayment(ctx context.Context, input ConfirmPaymentInput)
 		"booking_id", input.BookingID,
 		"transaction_id", input.TransactionID,
 	)
+	return nil
+}
+
+func (s *Service) CancelBooking(ctx context.Context, id uuid.UUID) error {
+	s.logger.Info("cancelling booking", "booking_id", id)
+
+	booking, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+
+		s.logger.Error("failed to find booking", "booking_id", id, "error", err)
+		return fmt.Errorf("failed to find booking with id %s: %w", id, err)
+	}
+
+	if err := booking.Cancel(); err != nil {
+		s.logger.Error("failed to cancel booking state", "booking_id", id, "error", err)
+		return fmt.Errorf("failed to cancel booking state for id %s: %w", id, err)
+	}
+
+	if err := s.repo.Save(ctx, booking); err != nil {
+		s.logger.Error("failed to save cancelled booking", "booking_id", id, "error", err)
+		return fmt.Errorf("failed to save cancelled booking with id %s: %w", id, err)
+	}
+
+	s.logger.Info("booking cancelled successfully", "booking_id", id)
 	return nil
 }

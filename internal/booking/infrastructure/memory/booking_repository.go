@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/example/coworking/internal/booking/domain"
+	"clean-arch-coworking/internal/booking/domain"
 )
 
 // TODO: replace in-memory store with PostgreSQL implementation.
@@ -14,6 +14,22 @@ type BookingRepository struct {
 	mu              sync.RWMutex
 	store           map[uuid.UUID]*domain.Booking
 	idempotencyKeys map[string]*domain.Booking
+}
+
+func (r *BookingRepository) GetByRoom(ctx context.Context, roomID uuid.UUID, slot domain.DateRange) ([]*domain.Booking, error) {
+	_, _ = ctx, slot
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	var result []*domain.Booking
+
+	for _, b := range r.store {
+		if b.RoomID() == roomID {
+			result = append(result, b)
+		}
+	}
+
+	return result, nil
 }
 
 func NewBookingRepository() *BookingRepository {
