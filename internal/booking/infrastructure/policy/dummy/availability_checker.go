@@ -1,9 +1,9 @@
 package dummy
 
 import (
+	"clean-arch-coworking/internal/booking/application"
+	"clean-arch-coworking/internal/booking/domain"
 	"context"
-	"github.com/example/coworking/internal/booking/application"
-	"github.com/example/coworking/internal/booking/domain"
 	"github.com/google/uuid"
 )
 
@@ -21,11 +21,13 @@ func (a *AvailabilityChecker) CheckAvailability(ctx context.Context, roomID uuid
 	if err != nil {
 		return err
 	}
-	for _, b := range bookings {
-		if b.Status() == domain.Cancelled {
-			continue
 
+	for _, b := range bookings {
+		
+		if b.IsCancelled() {
+			continue
 		}
+
 		if b.Slot().IsOverlapping(slot) {
 			return domain.ErrRoomNotAvailable
 		}

@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/example/coworking/internal/booking/domain"
+	"clean-arch-coworking/internal/booking/domain"
 )
 
 // FIXME: hardcoded price — should calculate based on room hourly rate and slot duration.

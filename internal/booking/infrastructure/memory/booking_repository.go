@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/example/coworking/internal/booking/domain"
+	"clean-arch-coworking/internal/booking/domain"
 )
 
 // TODO: replace in-memory store with PostgreSQL implementation.

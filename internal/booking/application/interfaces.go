@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	"github.com/example/coworking/internal/booking/domain"
+	"clean-arch-coworking/internal/booking/domain"
 	"github.com/google/uuid"
 )
 

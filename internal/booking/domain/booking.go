@@ -11,21 +11,20 @@ type BookingStatus int
 const (
 	Pending BookingStatus = iota
 	Paid
-	Cancelled //<-
+	Cancelled
 )
 
-func (b *Booking) Cancel() error { //<-
-	switch b.status {
-	case Pending:
-	case Paid:
+func (b *Booking) Cancel() error {
+	if b.status == Paid {
 		return ErrBookingAlreadyPaid
-	case Cancelled:
+	}
+	if b.status == Cancelled {
 		return ErrAlreadyCancelled
-	default:
+	}
+	if b.status != Pending {
 		return ErrWrongState
 	}
 	b.status = Cancelled
-	b.raise(BookingCancelled{BookingID: b.id.String()})
 	return nil
 }
 
@@ -98,4 +97,8 @@ func (b *Booking) PullEvents() []Event {
 
 func (b *Booking) raise(e Event) {
 	b.events = append(b.events, e)
+}
+
+func (b *Booking) IsCancelled() bool {
+	return b.status == Cancelled
 }
